@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chess AI</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --light: #f0d9b5;
+    --dark: #b58863;
+    --highlight: #f6f669cc;
+    --selected: #7fc97fcc;
+    --lastmove: #cdd16e99;
+    --bg: #1a1a2e;
+    --panel: #16213e;
+    --accent: #e2b96f;
+    --text: #f0e6d3;
+    --danger: #c0392b;
+    --success: #27ae60;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background-image: radial-gradient(ellipse at 20% 50%, #0f3460 0%, transparent 60%),
+                      radial-gradient(ellipse at 80% 20%, #533483 0%, transparent 50%);
+  }
+
+  h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(1.8rem, 4vw, 2.8rem);
+    letter-spacing: 0.05em;
+    color: var(--accent);
+    margin-bottom: 6px;
+    text-shadow: 0 0 40px #e2b96f44;
+  }
+
+  .subtitle {
+    font-size: 0.7rem;
+    letter-spacing: 0.2em;
+    color: #888;
+    margin-bottom: 28px;
+    text-transform: uppercase;
+  }
+
+  .game-wrapper {
+    display: flex;
+    gap: 24px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .board-section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .board-container {
+    position: relative;
+    box-shadow: 0 20px 60px #00000088, 0 0 0 3px var(--accent), 0 0 0 6px #1a1a2e, 0 0 0 8px var(--accent)44;
+    border-radius: 4px;
+  }
+
+  .coords-row {
+    display: flex;
+    align-items: center;
+  }
+
+  .coord-col {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .coord {
+    font-size: 0.6rem;
+    color: #888;
+    letter-spacing: 0.05em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .coord.file {
+    width: 60px;
+    height: 16px;
+  }
+
+  .coord.rank {
+    width: 16px;
+    height: 60px;
+  }
+
+  .board {
+    display: grid;
+    grid-template-columns: repeat(8, 60px);
+    grid-template-rows: repeat(8, 60px);
+    cursor: pointer;
+  }
+
+  .square {
+    width: 60px;
+    height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 40px;
+    line-height: 1;
+    position: relative;
+    transition: background 0.15s;
+    user-select: none;
+  }
+
+  .square.light { background: var(--light); }
+  .square.dark  { background: var(--dark); }
+
+  .square.selected { background: var(--selected) !important; }
+  .square.last-from,
+  .square.last-to   { background: var(--lastmove) !important; }
+
+  .square.legal-move::after {
+    content: '';
+    position: absolute;
+    width: 30%;
+    height: 30%;
+    border-radius: 50%;
+    background: #00000033;
+    pointer-events: none;
+  }
+
+  .square.legal-capture::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 0;
+    background: transparent;
+    border: 4px solid #00000033;
+    pointer-events: none;
+  }
+
+  .square:hover { filter: brightness(1.08); }
+
+  .piece {
+    position: relative;
+    z-index: 1;
+    transition: transform 0.1s;
+    pointer-events: none;
+  }
+
+  /* White pieces: ivory fill with dark outline */
+  .piece.white {
+    color: #fffdf0;
+    text-shadow:
+      0 0 2px #000,
+      -1px -1px 0 #2a1a00,
+       1px -1px 0 #2a1a00,
+      -1px  1px 0 #2a1a00,
+       1px  1px 0 #2a1a00,
+       0    2px 3px #00000066;
+  }
+
+  /* Black pieces: deep charcoal fill with light outline */
+  .piece.black {
+    color: #1a1a1a;
+    text-shadow:
+      0 0 2px #fff8,
+      -1px -1px 0 #fff6,
+       1px -1px 0 #fff6,
+      -1px  1px 0 #fff6,
+       1px  1px 0 #fff6,
+       0    2px 3px #00000088;
+  }
+
+  .square.selected .piece { transform: scale(1.15); }
+
+  /* Panel */
+  .panel {
+    background: var(--panel);
+    border: 1px solid #ffffff11;
+    border-radius: 8px;
+    padding: 20px;
+    width: 220px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    box-shadow: 0 8px 32px #00000055;
+  }
+
+  .status-box {
+    background: #0f3460;
+    border-radius: 6px;
+    padding: 12px;
+    text-align: center;
+    border: 1px solid #ffffff11;
+  }
+
+  .status-label {
+    font-size: 0.6rem;
+    letter-spacing: 0.2em;
+    color: #888;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  .status-text {
+    font-size: 0.85rem;
+    color: var(--accent);
+    font-weight: 700;
+    min-height: 20px;
+  }
+
+  .status-text.thinking { color: #a89eca; animation: pulse 1.2s infinite; }
+  .status-text.error    { color: var(--danger); }
+  .status-text.gameover { color: var(--success); }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  .divider {
+    height: 1px;
+    background: #ffffff11;
+  }
+
+  .move-log {
+    flex: 1;
+  }
+
+  .move-log-label {
+    font-size: 0.6rem;
+    letter-spacing: 0.2em;
+    color: #888;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .move-list {
+    font-size: 0.75rem;
+    color: #ccc;
+    max-height: 200px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding-right: 4px;
+  }
+
+  .move-list::-webkit-scrollbar { width: 4px; }
+  .move-list::-webkit-scrollbar-track { background: transparent; }
+  .move-list::-webkit-scrollbar-thumb { background: #444; border-radius: 2px; }
+
+  .move-entry {
+    display: flex;
+    gap: 6px;
+  }
+
+  .move-num { color: #666; min-width: 24px; }
+  .move-white { color: var(--text); }
+  .move-black { color: #aaa; }
+
+  .btn {
+    background: transparent;
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    padding: 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s;
+    width: 100%;
+  }
+
+  .btn:hover {
+    background: var(--accent);
+    color: var(--bg);
+  }
+
+  .btn:active { transform: scale(0.97); }
+
+  .difficulty {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .diff-label {
+    font-size: 0.6rem;
+    letter-spacing: 0.2em;
+    color: #888;
+    text-transform: uppercase;
+  }
+
+  .diff-buttons {
+    display: flex;
+    gap: 4px;
+  }
+
+  .diff-btn {
+    flex: 1;
+    background: transparent;
+    border: 1px solid #333;
+    color: #666;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    padding: 6px 4px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-align: center;
+  }
+
+  .diff-btn.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: #e2b96f11;
+  }
+
+  .captured {
+    font-size: 1.2rem;
+    min-height: 28px;
+    letter-spacing: 2px;
+    text-align: center;
+  }
+
+  .captured-label {
+    font-size: 0.6rem;
+    letter-spacing: 0.2em;
+    color: #888;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  .thinking-indicator {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 0.65rem;
+    color: #a89eca;
+    padding: 6px;
+  }
+
+  .thinking-indicator.show { display: flex; }
+
+  .dot {
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: #a89eca;
+    animation: bounce 1s infinite;
+  }
+
+  .dot:nth-child(2) { animation-delay: 0.15s; }
+  .dot:nth-child(3) { animation-delay: 0.3s; }
+
+  @keyframes bounce {
+    0%, 100% { transform: translateY(0); opacity: 0.4; }
+    50% { transform: translateY(-4px); opacity: 1; }
+  }
+
+  /* Promotion modal */
+  .promo-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: #00000088;
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+  }
+  .promo-overlay.show { display: flex; }
+
+  .promo-box {
+    background: var(--panel);
+    border: 2px solid var(--accent);
+    border-radius: 10px;
+    padding: 24px;
+    text-align: center;
+    box-shadow: 0 20px 60px #000;
+  }
+
+  .promo-title {
+    font-family: 'Playfair Display', serif;
+    color: var(--accent);
+    font-size: 1.1rem;
+    margin-bottom: 16px;
+    letter-spacing: 0.05em;
+  }
+
+  .promo-pieces {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+  }
+
+  .promo-piece {
+    width: 64px;
+    height: 64px;
+    font-size: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--light);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: transform 0.15s, background 0.15s;
+    border: 2px solid transparent;
+  }
+
+  .promo-piece:hover {
+    transform: scale(1.15);
+    border-color: var(--accent);
+    background: #fff;
+  }
+
+  @media (max-width: 600px) {
+    .board { grid-template-columns: repeat(8, 44px); grid-template-rows: repeat(8, 44px); }
+    .square { width: 44px; height: 44px; font-size: 30px; }
+    .coord.file { width: 44px; }
+    .coord.rank { height: 44px; }
+    .panel { width: 180px; }
+  }
+</style>
+</head>
+<body>
+
+<h1>Chess AI</h1>
+<p class="subtitle">Minimax · Alpha-Beta Pruning</p>
+
+<div class="game-wrapper">
+  <div class="board-section">
+    <!-- Black captured -->
+    <div>
+      <div class="captured-label">Captured by Black</div>
+      <div class="captured" id="captured-by-black"></div>
+    </div>
+
+    <div class="coords-row">
+      <div style="width:16px"></div>
+      <div id="file-coords-top" class="coords-row"></div>
+    </div>
+
+    <div class="coords-row">
+      <div id="rank-coords" class="coord-col"></div>
+      <div class="board-container">
+        <div class="board" id="board"></div>
+      </div>
+    </div>
+
+    <div class="coords-row">
+      <div style="width:16px"></div>
+      <div id="file-coords-bottom" class="coords-row"></div>
+    </div>
+
+    <!-- White captured -->
+    <div>
+      <div class="captured-label">Captured by White</div>
+      <div class="captured" id="captured-by-white"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="status-box">
+      <div class="status-label">Status</div>
+      <div class="status-text" id="status">Your turn (White)</div>
+    </div>
+
+    <div class="thinking-indicator" id="thinking">
+      <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+      <span>AI thinking...</span>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="move-log">
+      <div class="move-log-label">Move History</div>
+      <div class="move-list" id="move-list"></div>
+    </div>
+
+    <button class="btn" onclick="newGame()">New Game</button>
+  </div>
+</div>
+
+<!-- Promotion picker -->
+<div class="promo-overlay" id="promo-overlay">
+  <div class="promo-box">
+    <div class="promo-title">Promote Pawn</div>
+    <div class="promo-pieces">
+      <div class="promo-piece" onclick="choosePromo('q')">♕</div>
+      <div class="promo-piece" onclick="choosePromo('r')">♖</div>
+      <div class="promo-piece" onclick="choosePromo('b')">♗</div>
+      <div class="promo-piece" onclick="choosePromo('n')">♘</div>
+    </div>
+  </div>
+</div>
+
+
+<script>
+const PIECE_GLYPHS = {
+  'P':'♙','N':'♘','B':'♗','R':'♖','Q':'♕','K':'♔',
+  'p':'♟','n':'♞','b':'♝','r':'♜','q':'♛','k':'♚'
+};
+
+const FILES = ['a','b','c','d','e','f','g','h'];
+
+// ── State (all truth comes from server FEN) ───────────────────────────────────
+let fen         = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+let legalMoves  = [];   // full UCI list from server e.g. ["e2e4","d2d4",...]
+let selected    = null; // square name e.g. "e2"
+let lastFrom    = null;
+let lastTo      = null;
+let moveHistory = [];
+let gameOver    = false;
+let pendingPromo = null;
+let busy        = false;
+
+// ── FEN helpers ───────────────────────────────────────────────────────────────
+function parseFEN(f) {
+  const rows = f.split(' ')[0].split('/');
+  return rows.map(row => {
+    const cells = [];
+    for (const c of row) {
+      if (isNaN(c)) cells.push(c);
+      else for (let i = 0; i < +c; i++) cells.push(null);
+    }
+    return cells;
+  });
+}
+function fenTurn(f) { return f.split(' ')[1]; }
+function sqToRowCol(sq) { return { row: 8 - parseInt(sq[1]), col: FILES.indexOf(sq[0]) }; }
+function rowColToSq(row, col) { return FILES[col] + (8 - row); }
+
+function computeCaptured(f) {
+  const start = {P:8,N:2,B:2,R:2,Q:1,p:8,n:2,b:2,r:2,q:1};
+  const cur   = {P:0,N:0,B:0,R:0,Q:0,p:0,n:0,b:0,r:0,q:0};
+  parseFEN(f).forEach(row => row.forEach(p => { if (p && p!=='K' && p!=='k') cur[p] = (cur[p]||0)+1; }));
+  const byWhite = [], byBlack = [];
+  'pnbrq'.split('').forEach(p => { for(let i=0;i<(start[p]-cur[p]);i++) byWhite.push(p); });
+  'PNBRQ'.split('').forEach(p => { for(let i=0;i<(start[p]-cur[p]);i++) byBlack.push(p); });
+  return { byWhite, byBlack };
+}
+
+// ── Render ────────────────────────────────────────────────────────────────────
+function buildCoords() {
+  const top = document.getElementById('file-coords-top');
+  const bot = document.getElementById('file-coords-bottom');
+  const rnk = document.getElementById('rank-coords');
+  FILES.forEach(f => {
+    ['top','bot'].forEach(w => {
+      const el = document.createElement('div');
+      el.className = 'coord file'; el.textContent = f;
+      (w==='top'?top:bot).appendChild(el);
+    });
+  });
+  ['8','7','6','5','4','3','2','1'].forEach(r => {
+    const el = document.createElement('div');
+    el.className = 'coord rank'; el.textContent = r;
+    rnk.appendChild(el);
+  });
+}
+
+function render() {
+  const board    = parseFEN(fen);
+  const el       = document.getElementById('board');
+  el.innerHTML   = '';
+  const reachable = selected
+    ? legalMoves.filter(m => m.slice(0,2)===selected).map(m => m.slice(2,4))
+    : [];
+
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 8; col++) {
+      const sq      = rowColToSq(row, col);
+      const isLight = (row + col) % 2 === 0;
+      const div     = document.createElement('div');
+      div.className = 'square ' + (isLight ? 'light' : 'dark');
+
+      if (sq === selected) div.classList.add('selected');
+      if (sq === lastFrom) div.classList.add('last-from');
+      if (sq === lastTo)   div.classList.add('last-to');
+      if (reachable.includes(sq))
+        div.classList.add(board[row][col] ? 'legal-capture' : 'legal-move');
+
+      const piece = board[row][col];
+      if (piece) {
+        const span = document.createElement('span');
+        const isWhitePiece = piece === piece.toUpperCase();
+        span.className   = 'piece ' + (isWhitePiece ? 'white' : 'black');
+        span.textContent = PIECE_GLYPHS[piece];
+        div.appendChild(span);
+      }
+      div.addEventListener('click', () => onSquareClick(sq, row, col));
+      el.appendChild(div);
+    }
+  }
+
+  const { byWhite, byBlack } = computeCaptured(fen);
+  document.getElementById('captured-by-white').textContent = byWhite.map(p=>PIECE_GLYPHS[p]).join('');
+  document.getElementById('captured-by-black').textContent = byBlack.map(p=>PIECE_GLYPHS[p]).join('');
+}
+
+// ── Interaction ───────────────────────────────────────────────────────────────
+function onSquareClick(sq, row, col) {
+  if (gameOver || busy) return;
+  const board = parseFEN(fen);
+  const piece = board[row][col];
+
+  if (selected) {
+    const reachable = legalMoves.filter(m=>m.slice(0,2)===selected).map(m=>m.slice(2,4));
+    if (reachable.includes(sq)) {
+      const uciBase   = selected + sq;
+      const promoMoves = legalMoves.filter(m => m.slice(0,4)===uciBase && m.length===5);
+      if (promoMoves.length > 0) {
+        pendingPromo = uciBase;
+        document.getElementById('promo-overlay').classList.add('show');
+        return;
+      }
+      sendMove(uciBase);
+      return;
+    }
+    // clicked own piece → reselect
+    if (piece && fenTurn(fen)==='w' && piece===piece.toUpperCase()) {
+      selected = sq; render(); return;
+    }
+    selected = null; render(); return;
+  }
+
+  if (piece && fenTurn(fen)==='w' && piece===piece.toUpperCase()) {
+    selected = sq; render(); return;
+  }
+  selected = null; render();
+}
+
+function choosePromo(letter) {
+  document.getElementById('promo-overlay').classList.remove('show');
+  if (pendingPromo) { sendMove(pendingPromo + letter); pendingPromo = null; }
+}
+
+// ── Server ────────────────────────────────────────────────────────────────────
+async function sendMove(uci) {
+  busy = true; selected = null;
+  setStatus('thinking', 'AI thinking...');
+  document.getElementById('thinking').classList.add('show');
+  try {
+    const res  = await fetch('/move', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({move: uci})
+    });
+    const data = await res.json();
+    document.getElementById('thinking').classList.remove('show');
+
+    if (data.error) { setStatus('error', data.error); busy=false; render(); return; }
+
+    fen        = data.fen;
+    legalMoves = data.legal_moves || [];
+    lastFrom   = uci.slice(0,2);
+    lastTo     = data.ai_move ? data.ai_move.slice(2,4) : uci.slice(2,4);
+
+    addHistory(uci, data.ai_move);
+
+    if (data.game_over) {
+      gameOver = true;
+      setStatus('gameover', data.result || 'Game Over');
+    } else {
+      setStatus('', data.in_check ? '⚠ Check! Your turn' : 'Your turn (White)');
+    }
+    busy = false; render();
+  } catch(e) {
+    document.getElementById('thinking').classList.remove('show');
+    setStatus('error', 'Server error'); busy = false;
+  }
+}
+
+async function newGame() {
+  try {
+    const res  = await fetch('/reset', {method:'POST'});
+    const data = await res.json();
+    fen = data.fen; legalMoves = data.legal_moves || [];
+  } catch(e) {
+    fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    legalMoves = [];
+  }
+  selected=null; lastFrom=null; lastTo=null;
+  moveHistory=[]; gameOver=false; busy=false;
+  document.getElementById('move-list').innerHTML='';
+  document.getElementById('thinking').classList.remove('show');
+  document.getElementById('promo-overlay').classList.remove('show');
+  setStatus('','Your turn (White)');
+  render();
+}
+
+async function loadInitialState() {
+  try {
+    const res  = await fetch('/state');
+    const data = await res.json();
+    fen = data.fen; legalMoves = data.legal_moves || [];
+  } catch(e) {}
+  render();
+}
+
+function addHistory(userUci, aiUci) {
+  const list = document.getElementById('move-list');
+  const fmt  = u => u.slice(0,2)+'→'+u.slice(2,4)+(u[4]?'='+u[4].toUpperCase():'');
+  const num  = Math.floor(moveHistory.length/2)+1;
+
+  if (userUci) {
+    const entry = document.createElement('div');
+    entry.className='move-entry'; entry.id='mh-'+moveHistory.length;
+    entry.innerHTML=`<span class="move-num">${num}.</span><span class="move-white">${fmt(userUci)}</span>`;
+    list.appendChild(entry); moveHistory.push(userUci);
+  }
+  if (aiUci) {
+    const entry = document.getElementById('mh-'+(moveHistory.length-1));
+    if (entry) {
+      const span=document.createElement('span');
+      span.className='move-black'; span.textContent=' '+fmt(aiUci);
+      entry.appendChild(span);
+    }
+    moveHistory.push(aiUci);
+  }
+  list.scrollTop = list.scrollHeight;
+}
+
+function setStatus(type, text) {
+  const el = document.getElementById('status');
+  el.className='status-text '+type; el.textContent=text;
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+buildCoords();
+loadInitialState();
+</script>
+</body>
+</html>
